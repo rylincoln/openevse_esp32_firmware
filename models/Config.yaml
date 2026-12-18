@@ -17,6 +17,7 @@ x-examples:
     service: 0
     scale: 220
     offset: 0
+    default_current: 32
     max_current_soft: 32
     min_current_hard: 6
     max_current_hard: 32
@@ -64,6 +65,7 @@ x-examples:
     divert_attack_smoothing_time: 20
     divert_decay_smoothing_time: 200
     divert_min_charge_time: 600
+    divert_data_maxinterval: 3600
     current_shaper_max_pwr: 9000
     current_shaper_min_pause_time: 300
     current_shaper_data_maxinterval: 120
@@ -156,8 +158,18 @@ properties:
     type: integer
   offset:
     type: integer
+  default_current:
+    type: integer
+    description: >-
+      Current the station starts at after a reboot, in amps. Saved to the
+      controller's EEPROM with `$SC amps`. It is a default, not a limit:
+      overrides and schedules may go above it, up to `max_current_hard`.
   max_current_soft:
     type: integer
+    deprecated: true
+    description: >-
+      Deprecated alias of `default_current`, still reported and accepted.
+      If a request carries both, `default_current` is used.
   min_current_hard:
     type: integer
     readOnly: true
@@ -297,6 +309,8 @@ properties:
     type: number
   divert_min_charge_time:
     type: number
+  divert_data_maxinterval:
+    type: number
   current_shaper_max_pwr:
     type: number
   vehicle_data_src:
@@ -367,6 +381,11 @@ properties:
     default: false
     description: |
       Web UI: reveal OpenEVSE Labs (in-development) features. Stored on the device so it applies to every browser.
+  replug_override:
+    type: boolean
+    default: false
+    description: |
+      Unplugging the vehicle and plugging it back in within 3.5 seconds raises a manual override that starts charging, ahead of the timer, eco mode and API claims, until the vehicle is next unplugged. A manual override that outlasts the unplug is left as it is. Does not work while pause_uses_disabled is on.
   loadsharing_enabled:
     type: boolean
     default: false
@@ -502,6 +521,9 @@ properties:
       - c
       - f
     description: Temperature unit used by the user interfaces
+  lcd_12h_clock:
+    type: boolean
+    description: Use a 12 hour clock with AM/PM on the 2-line character LCD (Time, Start and Stop lines). Defaults to `true`; `false` shows 24 hour time
   lcd_backlight_timeout:
     type: integer
     description: Display idle timeout in seconds. `0` means never
@@ -562,6 +584,23 @@ properties:
   rfid_storage:
     type: string
     description: Stored RFID tags
+  rfid_type:
+    type: string
+    description: >-
+      RFID reader hardware: `auto` (detect) or one of `rfid_types`. Only on
+      builds that carry more than one reader driver. `auto` probes for about
+      10 s after boot (and after this setting changes), then stops; readers
+      are not hot-pluggable
+    default: auto
+  rfid_types:
+    type: array
+    readOnly: true
+    items:
+      type: string
+      enum: [pn532, clrc663, rc522]
+    description: >-
+      Reader drivers in this build, in auto-detect order. Only on builds that
+      carry more than one reader driver
   www_certificate_id:
     type: string
     description: Id of the certificate used for HTTPS, empty to serve plain HTTP

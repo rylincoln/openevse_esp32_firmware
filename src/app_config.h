@@ -55,6 +55,7 @@ extern String tft_theme;
 extern uint32_t tft_brightness;
 extern uint32_t tft_standby_brightness;
 extern bool tft_standby_leds_off;
+extern bool wifi_setup_prompt;
 
 // LCD backlight timeout (in seconds, 0 = never timeout). Shared key with the
 // char-LCD / TFT_eSPI energy-saving timeout (upstream PR #1039).
@@ -97,6 +98,8 @@ extern String ocpp_idtag;
 
 // RFID storage
 extern String rfid_storage;
+// RFID reader hardware, multi-reader builds only: "auto" or a driver id
+extern String rfid_type;
 
 // Time
 extern String time_zone;
@@ -107,6 +110,7 @@ extern double divert_PV_ratio;
 extern uint32_t divert_attack_smoothing_time;
 extern uint32_t divert_decay_smoothing_time;
 extern uint32_t divert_min_charge_time;
+extern uint32_t divert_data_maxinterval; // seconds without a solar/grid sample before Eco pauses; 0 disables
 
 // Shelly LNM settings (local grid power / voltage source)
 extern bool shelly_lnm_enabled;
@@ -230,6 +234,13 @@ extern uint32_t flags2;
 // Web UI: reveal OpenEVSE Labs (in-development) features. Stored on the
 // device so it applies to every browser.
 #define CONFIG2_LABS_ENABLED        (1 << 0)
+// Character LCD clock. Inverted: bit SET is 24-hour. Clear — the default,
+// and what an existing install already has stored — keeps the 12-hour clock
+// the 16x2 has always shown, so lcd_12h_clock reads true until changed.
+#define CONFIG2_LCD_24H_CLOCK       (1 << 1)
+// Unplugging and replugging the vehicle within a few seconds raises a manual
+// override (see replug_detector.h).
+#define CONFIG2_REPLUG_OVERRIDE     (1 << 2)
 
 #define INITIAL_CONFIG_VERSION  1
 
@@ -322,6 +333,15 @@ inline bool config_rfid_enabled() {
 
 inline bool config_labs_enabled() {
   return CONFIG2_LABS_ENABLED == (flags2 & CONFIG2_LABS_ENABLED);
+}
+
+inline bool config_replug_override() {
+  return CONFIG2_REPLUG_OVERRIDE == (flags2 & CONFIG2_REPLUG_OVERRIDE);
+}
+
+// 12-hour on the 16x2 character LCD. True while CONFIG2_LCD_24H_CLOCK is clear.
+inline bool config_lcd_12h_clock() {
+  return 0 == (flags2 & CONFIG2_LCD_24H_CLOCK);
 }
 
 inline bool config_factory_write_lock() {

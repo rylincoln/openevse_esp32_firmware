@@ -10,7 +10,14 @@ hardware is present.
 
 - **[Network](screenshots/settings-network-dark-desktop.png)** — WiFi
   scan/join, access-point fallback, hostname, wired Ethernet on supported
-  boards. See [Getting started](getting-started.md).
+  boards. See [Getting started](getting-started.md). While the charger has no
+  WiFi network and is running its own setup hotspot, an idle charger prompts
+  for setup: the TFT shows a QR code for joining the hotspot and the status
+  LEDs blink. Plugging in a vehicle, or a fault, brings back the normal
+  charging or fault screen and LED colours, and the prompt returns when the
+  vehicle is unplugged. For a charger that will never have WiFi, the **Setup
+  prompt** switch in the access-point section (`wifi_setup_prompt`, on by
+  default) turns both off; the hotspot itself stays available.
 - **[HTTP](screenshots/settings-http-dark-desktop.png)** — web access:
   admin username/password (strongly recommended — HTTP auth then protects
   every request including the input APIs), TLS certificate selection, UI
@@ -78,7 +85,9 @@ hardware is present.
   screen is asleep (`tft_standby_leds_off`, off by default); anything that
   wakes the screen lights them again. On chargers with the 2-line character LCD
   instead: the backlight type (RGB, or monochrome for a JuiceBox v2
-  conversion) and the same idle timeout, which switches the LCD backlight
+  conversion), clock format (`lcd_12h_clock`, on by default so the Time,
+  Start, and Stop lines stay 12-hour; turn it off for 24-hour), and the
+  same idle timeout, which switches the LCD backlight
   off; it stays lit while charging or in a fault, and any state change or
   button press lights it again. "Never" keeps it always on.
 - **[About](screenshots/settings-about-dark-desktop.png)** — versions, device

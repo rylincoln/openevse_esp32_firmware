@@ -37,6 +37,7 @@
 #include "web_server.h"
 #include "flash_migrate.h"
 #include "input.h"
+#include "log_budget.h"
 #include "emoncms.h"
 #include "mqtt.h"
 #include "divert.h"
@@ -72,8 +73,12 @@
 #include "rc522.h"
 #endif
 
-#if defined(ENABLE_PN532) && defined(ENABLE_RC522)
-#error "ENABLE_PN532 and ENABLE_RC522 are mutually exclusive — use separate PlatformIO envs"
+#if defined(ENABLE_CLRC663)
+#include "clrc663.h"
+#endif
+
+#if defined(RFID_MULTI_READER)
+#include "rfid_select.h"
 #endif
 
 #include "LedManagerTask.h"
@@ -252,9 +257,28 @@ void setup()
   lcd.begin(evse, scheduler, manual);
   DBUGF("After lcd.begin: %d", ESPAL.getFreeHeap());
 
+#if defined(RFID_MULTI_READER)
+  // Every compiled-in driver; registration order is the auto-detect order.
+  // PN532 is on I2C so probing it can't disturb an SPI chip. CLRC663 goes
+  // before RC522: its probe is a read the RC522 ignores, while the RC522's
+  // init writes would land in CLRC663 registers.
 #if defined(ENABLE_PN532)
+  rfidSelect.add(pn532);
+#endif
+#if defined(ENABLE_CLRC663)
+  rfidSelect.add(clrc663);
+#endif
+#if defined(ENABLE_RC522)
+  rfidSelect.add(rc522);
+#endif
+  rfid.begin(evse, rfidSelect);
+  rfidSelect.begin();
+#elif defined(ENABLE_PN532)
   pn532.begin();
   rfid.begin(evse, pn532);
+#elif defined(ENABLE_CLRC663)
+  clrc663.begin();
+  rfid.begin(evse, clrc663);
 #elif defined(ENABLE_RC522)
   rc522.begin();
   rfid.begin(evse, rc522);
@@ -275,7 +299,15 @@ void setup()
   // the RAPI link to the EVSE controller on the OpenEVSE WiFi boards. Send
   // errors to the debug port instead and drop the rest. Set before begin(),
   // which already logs.
-  mg_log_set_fn([](char c, void *) { DEBUG_PORT.write(c); }, nullptr);
+  // Capped per second (log_budget.h): a send buffer that cannot grow makes
+  // Mongoose log once per byte of the reply, and those blocking UART writes
+  // held loopTask past the task watchdog (crash service #33).
+  mg_log_set_fn([](char c, void *) {
+    static LogBudget budget(2048, 1000);
+    if(budget.allow(millis())) {
+      DEBUG_PORT.write(c);
+    }
+  }, nullptr);
   mg_log_set(MG_LL_ERROR);
 
   // Initialise Mongoose networking library

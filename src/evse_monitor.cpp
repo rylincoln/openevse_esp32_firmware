@@ -82,6 +82,13 @@ extern uint32_t heartbeat_current_cfg;
         EVSE_MONITOR_SERIAL_BOOT_READY \
 )
 
+static_assert(REPLUG_STATE_NOT_CONNECTED == OPENEVSE_STATE_NOT_CONNECTED &&
+              REPLUG_STATE_CONNECTED == OPENEVSE_STATE_CONNECTED &&
+              REPLUG_STATE_CHARGING == OPENEVSE_STATE_CHARGING &&
+              REPLUG_STATE_SLEEPING == OPENEVSE_STATE_SLEEPING &&
+              REPLUG_STATE_DISABLED == OPENEVSE_STATE_DISABLED,
+              "replug_detector.h is out of step with the OpenEVSE library");
+
 #define EVSE_MONITOR_SESSION_COMPLETE_MASK      OPENEVSE_VFLAG_EV_CONNECTED
 #define EVSE_MONITOR_SESSION_COMPLETE_TRIGGER   0
 
@@ -267,6 +274,9 @@ void EvseMonitor::evseBoot(const char *firmware)
 
   snprintf(_firmware_version, sizeof(_firmware_version), "%s", firmware);
 
+  // A restarting controller reports not connected for a moment
+  _replug.reset();
+
   // Invalidate controller-reported state that has no "known" gate of its own
   // and would otherwise keep serving the previous controller's values
   // indefinitely if this one doesn't support/answer the query - e.g. a
@@ -425,6 +435,10 @@ void EvseMonitor::updateEvseState(uint8_t evse_state, uint8_t pilot_state, uint3
       }
     }
     _session_complete.update(getFlags());
+
+    if(_replug.update(evse_state, _state.isVehicleConnected(), millis())) {
+      _replugged.Trigger();
+    }
   }
 }
 
@@ -687,9 +701,9 @@ void EvseMonitor::disable()
   });
 }
 
-void EvseMonitor::restart()
+void EvseMonitor::restart(std::function<void(int ret)> callback)
 {
-  _openevse.restart([this](int ret)
+  _openevse.restart([this, callback](int ret)
   {
     DBUGF("EVSE: reboot - complete %d", ret);
     if(RAPI_RESPONSE_OK == ret) {
@@ -698,14 +712,21 @@ void EvseMonitor::restart()
     else {
       DBUGVAR(ret);
     }
+    if(callback) {
+      callback(ret);
+    }
   });
 }
 
 void EvseMonitor::setPilot(long amps, bool force, std::function<void(int ret)> callback)
 {
-  // limit `amps` to the software limit
-  if(amps > _max_configured_current) {
-    amps = _max_configured_current;
+  // Limit `amps` to the hardware limit. The configured (soft) current is the
+  // boot default, and EvseManager already caps every claim at it unless the
+  // claim is an explicit override. Controllers before D9.4.2 still cap a
+  // volatile $SC at their saved value; the echoed pilot is adopted below.
+  long ceiling = _max_hardware_current > 0 ? _max_hardware_current : _max_configured_current;
+  if(amps > ceiling) {
+    amps = ceiling;
   }
   if(amps < _min_current) {
     amps = _min_current;
